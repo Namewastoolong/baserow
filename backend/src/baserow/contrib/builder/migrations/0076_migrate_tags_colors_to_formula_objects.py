@@ -57,7 +57,7 @@ def migrate_tags_colors_to_formula_objects(apps, schema_editor):
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("builder", "0074_corestartworkflowworkflowaction"),
+        ("builder", "0075_container_element_positioning_behaviour"),
     ]
 
     operations = [

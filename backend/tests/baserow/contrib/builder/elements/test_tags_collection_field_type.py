@@ -16,7 +16,7 @@ from baserow.core.formula.types import (
 )
 
 tags_colors_migration = import_module(
-    "baserow.contrib.builder.migrations.0075_migrate_tags_colors_to_formula_objects"
+    "baserow.contrib.builder.migrations.0076_migrate_tags_colors_to_formula_objects"
 )
 
 
@@ -209,7 +209,7 @@ def test_deserialize_tags_collection_field_type_derives_colors_is_formula():
 
 
 @pytest.mark.django_db
-def test_0075_migrate_tags_colors_to_formula_objects():
+def test_0076_migrate_tags_colors_to_formula_objects():
     raw_colors_field = CollectionField.objects.create(
         order=1,
         name="Raw colors",
