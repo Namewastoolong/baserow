@@ -1762,7 +1762,6 @@ let lastRequest = null
 let lastRequestOffset = null
 let lastRequestLimit = null
 let lastRefreshRequest = null
-let lastRefreshRequestController = null
 let lastQueryController = null
 let lastGroupByScrollRequest = null
 let lastGroupByScrollRequestKey = null
@@ -2899,19 +2898,26 @@ export const actions = {
       return refresh
     }
 
-    if (lastRefreshRequest !== null) {
-      lastRefreshRequestController.abort()
-    }
-    lastRefreshRequestController = new AbortController()
+    const searchSnapshot = getters.getServerSearchTerm
+    const searchModeSnapshot = getDefaultSearchModeFromEnv($config)
+    const filtersSnapshot = getFilters(view, adhocFiltering)
+    const orderBySnapshot = getOrderBy(view, adhocSorting)
+    const groupBySnapshot = getGroupBy(
+      rootGetters,
+      getters.getLastGridId,
+      getters.getAdhocGrouping
+    )
+    const isPublic = rootGetters['page/view/public/getIsPublic']
+    const publicAuthToken = rootGetters['page/view/public/getAuthToken']
+
     lastRefreshRequest = GridService($client)
       .fetchCount({
         gridId,
-        search: getters.getServerSearchTerm,
-        searchMode: getDefaultSearchModeFromEnv($config),
-        signal: lastRefreshRequestController.signal,
-        publicUrl: rootGetters['page/view/public/getIsPublic'],
-        publicAuthToken: rootGetters['page/view/public/getAuthToken'],
-        filters: getFilters(view, adhocFiltering),
+        search: searchSnapshot,
+        searchMode: searchModeSnapshot,
+        publicUrl: isPublic,
+        publicAuthToken,
+        filters: filtersSnapshot,
       })
       .then((response) => {
         const count = response.data.count
@@ -2931,18 +2937,13 @@ export const actions = {
             offset,
             limit,
             includeFieldOptions,
-            signal: lastRefreshRequestController.signal,
-            search: getters.getServerSearchTerm,
-            searchMode: getDefaultSearchModeFromEnv($config),
-            publicUrl: rootGetters['page/view/public/getIsPublic'],
-            publicAuthToken: rootGetters['page/view/public/getAuthToken'],
-            groupBy: getGroupBy(
-              rootGetters,
-              getters.getLastGridId,
-              getters.getAdhocGrouping
-            ),
-            orderBy: getOrderBy(view, adhocSorting),
-            filters: getFilters(view, adhocFiltering),
+            search: searchSnapshot,
+            searchMode: searchModeSnapshot,
+            publicUrl: isPublic,
+            publicAuthToken,
+            groupBy: groupBySnapshot,
+            orderBy: orderBySnapshot,
+            filters: filtersSnapshot,
             excludeCount: true, // We already have it from the previous request.
           })
           .then(({ data }) => ({
@@ -2972,9 +2973,11 @@ export const actions = {
           bufferLimit: data.results.length,
         })
 
-        dispatch('updateSearch', { fields })
+        if (searchSnapshot === getters.getServerSearchTerm) {
+          dispatch('updateSearch', { fields })
+        }
         if (includeFieldOptions) {
-          if (rootGetters['page/view/public/getIsPublic']) {
+          if (isPublic) {
             commit('REPLACE_PUBLIC_FIELD_OPTIONS', data.field_options)
           } else {
             commit('REPLACE_ALL_FIELD_OPTIONS', data.field_options)

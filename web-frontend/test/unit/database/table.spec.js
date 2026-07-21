@@ -122,6 +122,125 @@ describe('Table Component Tests', () => {
     )
   })
 
+  test('Second refresh fires after first completes instead of being swallowed', async () => {
+    const { gridView, tableComponent } = await givenAMountedTable()
+
+    const { resolveFirstCount, getRequestCount } =
+      setupGridRefreshMocks(gridView)
+
+    const innerTable = tableComponent.findComponent({ name: 'Table' })
+
+    const firstRefresh = innerTable.vm.refresh({})
+    await new Promise((resolve) => setTimeout(resolve, 0))
+
+    const secondRefresh = innerTable.vm.refresh({})
+
+    resolveFirstCount()
+    await firstRefresh
+    await secondRefresh
+    await flushPromises()
+
+    expect(getRequestCount()).toBeGreaterThan(2)
+  })
+
+  test('Three rapid refreshes: all run sequentially via queue', async () => {
+    const { gridView, tableComponent } = await givenAMountedTable()
+
+    const { resolveFirstCount, getRequestCount } =
+      setupGridRefreshMocks(gridView)
+
+    const innerTable = tableComponent.findComponent({ name: 'Table' })
+
+    const callbacks = { first: false, second: false, third: false }
+    const firstRefresh = innerTable.vm.refresh({
+      callback: () => {
+        callbacks.first = true
+      },
+    })
+    await new Promise((resolve) => setTimeout(resolve, 0))
+
+    innerTable.vm.refresh({
+      callback: () => {
+        callbacks.second = true
+      },
+    })
+    const thirdRefresh = innerTable.vm.refresh({
+      callback: () => {
+        callbacks.third = true
+      },
+    })
+
+    resolveFirstCount()
+    await firstRefresh
+    await thirdRefresh
+    await flushPromises()
+
+    expect(getRequestCount()).toBe(6)
+    expect(callbacks.first).toBe(true)
+    expect(callbacks.second).toBe(true)
+    expect(callbacks.third).toBe(true)
+  })
+
+  test('Refresh queue drains after concurrent refreshes complete', async () => {
+    const { gridView, tableComponent } = await givenAMountedTable()
+
+    const { resolveFirstCount } = setupGridRefreshMocks(gridView)
+
+    const innerTable = tableComponent.findComponent({ name: 'Table' })
+
+    const firstRefresh = innerTable.vm.refresh({})
+    await new Promise((resolve) => setTimeout(resolve, 0))
+
+    const secondRefresh = innerTable.vm.refresh({})
+
+    resolveFirstCount()
+    await firstRefresh
+    await secondRefresh
+    await flushPromises()
+
+    expect(innerTable.vm.refreshQueue.queue.length).toBe(0)
+    expect(innerTable.vm.refreshQueue.running).toBe(false)
+  })
+
+  async function givenAMountedTable() {
+    const { application, table, gridView } =
+      await givenASingleSimpleTableInTheServer()
+    const tableComponent = await testApp.mount(Table, {
+      route: `/database/${application.id}/table/${table.id}/${gridView.id}?token=fake`,
+    })
+    return { application, table, gridView, tableComponent }
+  }
+
+  function setupGridRefreshMocks(gridView) {
+    mockServer.resetMockEndpoints()
+    let resolveFirstCount
+    let gridRequestCount = 0
+    const row = {
+      id: 1,
+      order: '1.00',
+      field_1: 'name',
+      field_2: 'last_name',
+      field_3: 'notes',
+      field_4: false,
+    }
+    mockServer.mock.onGet(`/database/views/grid/${gridView.id}/`).reply(() => {
+      gridRequestCount++
+      if (gridRequestCount === 1) {
+        return new Promise((resolve) => {
+          resolveFirstCount = () => resolve([200, { count: 1 }])
+        })
+      }
+      return [200, { count: 1, results: [row] }]
+    })
+    mockServer.mock
+      .onGet(`/database/views/grid/${gridView.id}/aggregations/`)
+      .reply(200, {})
+    return {
+      resolveFirstCount: () => resolveFirstCount(),
+      getRequestCount: () => gridRequestCount,
+    }
+  }
+
   async function givenASingleSimpleTableInTheServer() {
     mockServer.fakeSettings()
     mockServer.fakeAuthentication()
